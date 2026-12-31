@@ -35,6 +35,10 @@ ss8-menu 6p-battle-requit --past-race --total 600 --fast
 ss8-menu 6p-battle-quit-8 --past-race --total 600 --fast
 ss8-menu 6p-battle-quit-5 --past-race --total 600 --fast
 ss8-menu 8p-vs-race --past-race --total 300 --fast
+ss8-menu 7p-vs-race --past-race --total 300 --fast
+ss8-menu 8p-itemrain --past-race --total 600 --fast
+ss8-menu 8p-itemstorm --past-race --total 600 --fast
+ss8-menu 5p-heavy-skins --past-race --fast
 ss8-menu 8p-unplug --past-race --fast
 ss8-menu 4p-unplug --past-race --fast
 # Real speed: the sound lanes, and the re-entry and team-Back shots on the page as it opens

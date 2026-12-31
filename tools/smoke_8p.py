@@ -711,6 +711,7 @@ def main() -> int:
         for c in all_cases:
             print(f"{c.name:16} {c.variant():20} locals {c.locals}  track {c.track:#x}")
         return 0
+    install_8p.to_test_desktop()
     slot_layouts = [install_8p.Layout(install_8p.slot_root(k, vanilla), vanilla) for k in range(args.slots)]
     for k, slot_layout in enumerate(slot_layouts):
         if not slot_layout.launch.exists():

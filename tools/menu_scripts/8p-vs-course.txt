@@ -102,17 +102,17 @@ wait 20
 press 8 a
 wait 300
 wait 60
-press 1 a        # Dreamer's cup (0x87), where the cup page opens
-wait 360         # its course page: Dreamer (0x21d) greyed in a 5-8 Royale
-press 1 b        # back to the cup page
-wait 240
-press 1 right    # the next cup (0x89)
+press 1 right    # the cup page opens on the copy's saved cup, 0x87, bottom row
+wait 120
+press 1 right
+wait 120
+press 1 down     # Citro's Wedding Altar's (0x8a)
 wait 120
 press 1 a
-wait 360         # its course page: Promise of Annalise (0x224) and Citro's Wedding Altar (0x227) greyed in a 5-8 Royale
-press 1 b
+wait 360         # its course page: Citro's Wedding Altar (0x22b, 9.0 MiB up), the last row, greyed in a 5-8 Royale
+press 1 b        # back to the cup page
 wait 240
-press 1 right
+press 1 up
 wait 120
 press 1 right
 wait 120
@@ -130,7 +130,13 @@ press 1 right
 wait 120
 press 1 right
 wait 120
-press 1 left     # off the right arrow onto the cup it shows: Wii U Ribbon Road's (0x4c)
+press 1 right
+wait 120
+press 1 right
+wait 120
+press 1 left     # off the right arrow onto the cup it shows
+wait 120
+press 1 down     # Wii U Ribbon Road's (0x4c)
 wait 120
 press 1 a
 wait 360         # its course page

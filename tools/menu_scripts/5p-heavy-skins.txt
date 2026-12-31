@@ -1,0 +1,95 @@
+# The heaviest skins at 5 players: P1 on Rosalina's 6th, the skin that needs the most memory beyond its file (P1-4's load
+# reserve must hold it), then P2-4 each ask for a skin in the same frames; the race's players 0-4 carry them. Launch with
+# install_8p.py dolphin --unattended --wiimotes.
+wait 900
+press 1 a        # title
+wait 175
+press 1 a        # license
+wait 240
+press 1 down         # main menu: Multiplayer, 5 Players
+wait 60
+wait 120
+press 1 a        # 5 Players
+wait 360
+press 2 a        # join P2
+wait 120
+press 3 a        # join P3
+wait 120
+press 4 a        # join P4
+wait 120
+press 5 a        # join P5
+wait 120
+wait 120
+press 1 a        # ConfirmPads: OK
+wait 300
+press 1 a        # multiplayer menu: VS
+wait 360
+press 1 a        # VS: Solo Race -> the character page
+wait 300
+press 1 down     # P1 from Mario to Yoshi, Wario, Boo
+wait 30
+press 1 down
+wait 30
+press 1 down
+wait 30
+press 1 right    # Rosalina
+wait 60
+press 1 l        # her last skin
+wait 90
+press 1 l        # her 6th
+wait 90
+press 2 r        # P2-4 a frame or two apart
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 240
+press 1 a        # character page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 300
+press 1 a        # kart page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 300
+press 1 a        # transmission page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 300
+press 1 a        # drift page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 300
+wait 60
+press 1 a        # cup
+wait 240
+press 1 a        # course
+wait 240
+press 1 a        # Start Race: OK
+wait 900

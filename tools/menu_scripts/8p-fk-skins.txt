@@ -1,0 +1,635 @@
+# Every skin of one character at 8 players: all on Funky Kong, whose seven skins each player steps through both ways, alone, then all
+# together a frame or two apart; P1-8 end on his stock look and skins 1 to 7 and race on them. The log's "skin 0x16 slot N"
+# lines name each step and a refused one says failed. Launch with install_8p.py dolphin --unattended --wiimotes.
+wait 900
+press 1 a        # title
+wait 175
+press 1 a        # license
+wait 240
+press 1 down     # main menu: Multiplayer, 5 Players
+wait 60
+press 1 right    # 6 Players
+wait 60
+press 1 right    # 7 Players
+wait 60
+press 1 right    # 8 Players
+wait 180
+press 1 a        # 8 Players
+wait 360
+press 2 a        # join P2
+wait 120
+press 3 a        # join P3
+wait 120
+press 4 a        # join P4
+wait 120
+press 5 a        # join P5
+wait 120
+press 6 a        # join P6
+wait 120
+press 7 a        # join P7
+wait 120
+press 8 a        # join P8
+wait 240
+press 1 a        # ConfirmPads: OK
+wait 300
+press 1 a        # multiplayer menu: VS
+wait 420
+press 1 a        # Solo Race -> the 5-8 player character page
+wait 300
+press 1 right     # P1 to Funky Kong
+wait 30
+press 1 right
+wait 30
+press 1 down
+wait 30
+press 1 down
+wait 30
+press 1 down
+wait 30
+press 2 right     # P2 to Funky Kong
+wait 30
+press 2 down
+wait 30
+press 2 down
+wait 30
+press 2 down
+wait 30
+press 3 right     # P3 to Funky Kong
+wait 30
+press 3 right
+wait 30
+press 3 down
+wait 30
+press 3 down
+wait 30
+press 4 down     # P4 to Funky Kong
+wait 30
+press 4 down
+wait 30
+press 4 down
+wait 30
+press 5 left     # P5 to Funky Kong
+wait 30
+press 5 down
+wait 30
+press 5 down
+wait 30
+press 5 down
+wait 30
+press 5 down
+wait 30
+press 5 down
+wait 30
+press 6 left     # P6 to Funky Kong
+wait 30
+press 6 down
+wait 30
+press 6 down
+wait 30
+press 6 down
+wait 30
+press 6 down
+wait 30
+press 7 right     # P7 to Funky Kong
+wait 30
+press 7 right
+wait 30
+press 7 down
+wait 30
+press 7 down
+wait 30
+press 7 down
+wait 30
+press 7 down
+wait 30
+press 7 down
+wait 30
+press 8 right     # P8 to Funky Kong
+wait 30
+press 8 down
+wait 30
+press 8 down
+wait 30
+press 8 down
+wait 30
+wait 120
+press 1 r     # P1 alone: skins 1 to 7, then stock
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 r
+wait 40
+press 1 l     # and back
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 1 l
+wait 40
+press 2 r     # P2 alone: skins 1 to 7, then stock
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 r
+wait 40
+press 2 l     # and back
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 2 l
+wait 40
+press 3 r     # P3 alone: skins 1 to 7, then stock
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 r
+wait 40
+press 3 l     # and back
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 3 l
+wait 40
+press 4 r     # P4 alone: skins 1 to 7, then stock
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 4 l     # and back
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 4 l
+wait 40
+press 5 r     # P5 alone: skins 1 to 7, then stock
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 l     # and back
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 5 l
+wait 40
+press 6 r     # P6 alone: skins 1 to 7, then stock
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 l     # and back
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 6 l
+wait 40
+press 7 r     # P7 alone: skins 1 to 7, then stock
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 l     # and back
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 7 l
+wait 40
+press 8 r     # P8 alone: skins 1 to 7, then stock
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 l     # and back
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 8 l
+wait 40
+press 1 r        # together
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 1 r
+wait 1
+press 2 r
+wait 1
+press 3 r
+wait 1
+press 4 r
+wait 1
+press 5 r
+wait 1
+press 6 r
+wait 1
+press 7 r
+wait 1
+press 8 r
+wait 1
+wait 60
+press 2 r     # P2's race skin, 1
+wait 40
+press 3 r     # P3's race skin, 2
+wait 40
+press 3 r
+wait 40
+press 4 r     # P4's race skin, 3
+wait 40
+press 4 r
+wait 40
+press 4 r
+wait 40
+press 5 r     # P5's race skin, 4
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 5 r
+wait 40
+press 6 r     # P6's race skin, 5
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 6 r
+wait 40
+press 7 r     # P7's race skin, 6
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 7 r
+wait 40
+press 8 r     # P8's race skin, 7
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+press 8 r
+wait 40
+wait 120
+press 1 a        # character page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 300
+press 1 a        # kart page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 300
+press 1 a        # transmission page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 300
+press 1 a        # drift page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 300
+wait 60
+press 1 a        # cup
+wait 240
+press 1 a        # course
+wait 240
+press 1 a        # Start Race: OK
+wait 900

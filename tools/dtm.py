@@ -286,6 +286,7 @@ def main() -> int:
         layout = install_8p.Layout(install_8p.slot_root(0, True), True)
         args.out.write_bytes(make(layout, Path(args.script), args.k, args.offset, args.tail))
         return 0
+    install_8p.to_test_desktop()
     if args.cmd == "parity":
         args.keep_save = args.fast = False
         return parity(args)

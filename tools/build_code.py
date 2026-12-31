@@ -74,7 +74,7 @@ def load_env() -> dict[str, str]:
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"')
-    env.update({k: v for k, v in os.environ.items() if k in ("MWCC", "MWASM", "KAMEK", "EXTRA_CFLAGS")})
+    env.update({k: v for k, v in os.environ.items() if k in ("MWCC", "MWASM", "KAMEK", "EXTRA_CFLAGS", "TEST_DISPLAY")})
     return env
 
 
@@ -276,11 +276,12 @@ def main() -> int:
     stamp.write_text(stamp_text)
 
     print("[build] linking with Kamek")
-    link = [str(kamek), *map(str, objs), "-dynamic",
+    # Objects relative to BUILD: absolute paths pass Windows' 32,767-character command line.
+    link = [str(kamek), *(str(o.relative_to(BUILD)) for o in objs), "-dynamic",
             f"-externals={gamesource / 'symbols.txt'}", f"-externals={gamesource / 'anticheat.txt'}",
             f"-versions={gamesource / 'versions.txt'}",
             f"-output-kamek={BUILD / 'Code.$KV$.bin'}", f"-output-map={BUILD / 'Code.map'}"]
-    r = subprocess.run(link, cwd=PULSAR_REPO, capture_output=True, text=True)
+    r = subprocess.run(link, cwd=BUILD, capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout + r.stderr, file=sys.stderr)
         return 1

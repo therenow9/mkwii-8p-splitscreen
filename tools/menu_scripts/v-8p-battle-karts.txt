@@ -1,0 +1,218 @@
+# Mario Kart Wii without Retro Rewind (vanilla-menu): Battle after VS karts, 8 players: Solo Race, everyone onto another kart on
+# the kart page, P1's B back to the multiplayer menu, then team Balloon Battle. Its kart page opens on the Standard Kart and
+# steps only to the Standard Bike, whose models alone the game has there. P3 and P7 confirm it untouched, the rest the bike. The log's
+# "kart player N on" lines name each. Launch with install_8p.py --vanilla dolphin --unattended --wiimotes.
+autodrive
+wait 900
+press 1 a        # title
+wait 400
+press 1 a        # license: lost in most runs (the page fades in later than RR's)
+wait 200
+press 1 a        # license
+wait 600         # the game's main menu opens later than RR's
+press 1 down     # main menu: Multiplayer, 5 Players
+wait 60
+press 1 right    # 6 Players
+wait 60
+press 1 right    # 7 Players
+wait 60
+press 1 right    # 8 Players
+wait 180
+press 1 a        # 8 Players
+wait 600         # the join page opens later than in RR, and an A in its fade-in is lost
+press 2 a        # join page: P2 on GC port 2
+wait 120
+press 3 a        # P3
+wait 120
+press 4 a        # P4
+wait 120
+press 5 a        # P5 on Wii channel 1's Classic
+wait 120
+press 6 a        # P6
+wait 120
+press 7 a        # P7
+wait 120
+press 8 a        # P8; ConfirmPads opens, OK selected
+wait 240
+press 1 a        # OK
+wait 300
+press 1 a        # multiplayer menu: VS
+wait 360
+press 1 a        # Solo Race
+wait 360
+press 1 a        # character page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 20
+wait 360
+press 1 right    # VS kart page: each onto a kart Battle has no model for
+wait 30
+press 2 right
+wait 30
+press 3 right
+wait 30
+press 4 right
+wait 30
+press 5 right
+wait 30
+press 6 right
+wait 30
+press 7 right
+wait 30
+press 8 left
+wait 30
+press 1 right    # and one further
+wait 30
+press 2 right
+wait 30
+press 3 right
+wait 30
+press 4 right
+wait 30
+press 5 right
+wait 30
+press 6 right
+wait 30
+press 7 right
+wait 30
+press 8 left
+wait 30
+wait 240
+press 1 b        # the character page
+wait 400
+press 1 b        # Solo Race, Team Race
+wait 400
+press 1 b        # the multiplayer menu
+wait 400
+press 1 down     # multiplayer menu: Battle
+wait 60
+press 1 a
+wait 360
+press 1 a        # Balloon Battle
+wait 360
+press 1 a        # character page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 20
+wait 300
+press 1 a        # team page: the game's own teams
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 20
+wait 300
+press 1 right    # Battle's kart page: the Standard Kart and Bike only
+wait 30
+press 2 right
+wait 30
+press 4 right
+wait 30
+press 5 right
+wait 30
+press 6 right
+wait 30
+press 8 left
+wait 30
+press 1 right    # round to the kart again
+wait 30
+press 2 right
+wait 30
+press 4 right
+wait 30
+press 5 right
+wait 30
+press 6 right
+wait 30
+press 8 left
+wait 30
+press 1 right    # the bike
+wait 30
+press 2 right
+wait 30
+press 4 right
+wait 30
+press 5 right
+wait 30
+press 6 right
+wait 30
+press 8 left
+wait 30
+wait 240
+press 1 a        # kart page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 20
+wait 300
+press 1 a        # drift page
+wait 20
+press 2 a
+wait 20
+press 3 a
+wait 20
+press 4 a
+wait 20
+press 5 a
+wait 20
+press 6 a
+wait 20
+press 7 a
+wait 20
+press 8 a
+wait 20
+wait 360
+press 1 a        # cup
+wait 240
+press 1 a        # arena
+wait 240
+press 1 a        # Start: OK
+wait 240
+press 1 a        # again, if the first landed in the fade-in
+wait 240
+mash 1 a 3600     # a minute of the round

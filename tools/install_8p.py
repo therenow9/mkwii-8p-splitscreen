@@ -41,6 +41,7 @@ Usage:
                                                WiiCompiled/Patched/RetroRewind (after every repair); launch/run --patched
   install_8p.py wii                            the copy as one WBFS for USB Loader GX, in Wii/wbfs/ (dolphin --image boots it)
   install_8p.py isolation snapshot|verify      hash the real installs' files before / after a run
+With TEST_DISPLAY=hidden (.env.example), dolphin --unattended, its shot and wiicompiled run use a desktop of their own.
 
 --vanilla works on a second root beside it (".../Mario Kart Wii  8 Player Splitscreen vanilla", and its slots):
 plain Mario Kart Wii with SplitScreen8 and no Retro Rewind. Its Riivolution pack is SplitScreen8/ (Binaries/ with
@@ -64,6 +65,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import multiprocessing
 import os
 import re
 import shlex
@@ -81,7 +83,9 @@ from pathlib import Path
 import build_code
 
 WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
 if WINDOWS:
+    import msvcrt
     import winreg
 
 # A frozen setup (tools/ss8_setup.py) unpacks the generator and wuj5 under _MEIPASS, at their paths in the tree.
@@ -89,7 +93,8 @@ ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 HOME = Path.home()
 DEFAULT_INSTALL_ROOT = HOME / "Documents" / "Modding" / "Mario Kart Wii  8 Player Splitscreen"
 # .NET's ApplicationData, where Wheel Wizard keeps CT-MKWII; its Flatpak keeps it inside its own sandbox folder.
-APP_DATA = Path(os.environ["APPDATA"]) if WINDOWS else Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+APP_DATA = (Path(os.environ["APPDATA"]) if WINDOWS else HOME / "Library" / "Application Support" if MACOS
+            else Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config"))
 CT_MKWII = next((p for p in (APP_DATA / "CT-MKWII", HOME / ".var/app/io.github.TeamWheelWizard.WheelWizard/config/CT-MKWII")
                  if (p / "config.json").exists()), APP_DATA / "CT-MKWII")
 FLATPAK_DOLPHIN = "org.DolphinEmu.dolphin-emu"
@@ -102,9 +107,12 @@ def ww_config() -> dict:
 
 def dolphin_folders() -> list[tuple[Path, Path]]:
     """Dolphin's user folders and their config folders, in the order Dolphin picks one: Documents', else AppData's;
-    on Linux the legacy ~/.dolphin-emu, else its XDG data and config pair, else the Flatpak's."""
+    on a Mac its Application Support folder; on Linux the legacy ~/.dolphin-emu, else its XDG data and config pair, else
+    the Flatpak's."""
     if WINDOWS:
         return [(u, u / "Config") for u in (HOME / "Documents" / "Dolphin Emulator", APP_DATA / "Dolphin Emulator")]
+    if MACOS:
+        return [(APP_DATA / "Dolphin", APP_DATA / "Dolphin" / "Config")]
     data = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local" / "share")
     flatpak = HOME / ".var" / "app" / FLATPAK_DOLPHIN
     return [(HOME / ".dolphin-emu", HOME / ".dolphin-emu" / "Config"), (data / "dolphin-emu", APP_DATA / "dolphin-emu"),
@@ -118,8 +126,10 @@ def dolphin_config(user: Path) -> Path:
 
 # Wheel Wizard's UserFolderPath is the data half on Linux, as Dolphin's own first folder is.
 DOLPHIN_USER_SRC = Path(ww_config().get("UserFolderPath") or next(
-    (u for u, _ in dolphin_folders() if u.is_dir()), dolphin_folders()[0 if WINDOWS else 1][0]))
-WW_RIIVO = DOLPHIN_USER_SRC / "Load" / "Riivolution" / "WheelWizard"
+    (u for u, _ in dolphin_folders() if u.is_dir()), dolphin_folders()[0 if WINDOWS or MACOS else 1][0]))
+# Wheel Wizard moved its Retro Rewind here from Dolphin's Load/Riivolution (2026-12), leaving nothing behind.
+WW_RIIVO = next((p for p in (CT_MKWII / "RetroRewind", DOLPHIN_USER_SRC / "Load" / "Riivolution" / "WheelWizard")
+                 if (p / "RetroRewind6").is_dir()), CT_MKWII / "RetroRewind")
 RR_SRC = WW_RIIVO / "RetroRewind6"
 RR_XML_SRC = WW_RIIVO / "riivolution" / "RetroRewind6.xml"
 # A player's mods, never copied: Wheel Wizard fills Patches, which RR loads itself, and a few character packs leave
@@ -214,6 +224,15 @@ class Layout:
             self.wc_userdata = self.root / "WiiCompiled" / "UserData"
             self.wc_state = self.wc_install / "install-state.json"
             self.wc_disc = self.wc_install / "GameAssets" / "DATA"
+        elif MACOS:
+            # The Mac setup and the game keep everything in the home folder's Application Support, so the copy has a home
+            # folder of its own, which wiicompiled_command names.
+            self.wc_home = self.root / "WiiCompiled"
+            self.wc_userdata = self.wc_home / "Library" / "Application Support" / "WiiCompiled"
+            self.wc_install = self.wc_userdata / "Install"
+            self.wc_state = self.wc_userdata / "install-state.json"
+            self.wc_disc = self.wc_userdata / "BuildWorkspace" / "Assets" / "DATA"
+            self.wc_setup = self.wc_home / "Setup"
         else:
             # Linux's setup has no portable mode, but takes every path from XDG_DATA_HOME, which wiicompiled_command sets to
             # this root: <root>/WiiCompiled is its own folder, with Install/ where the Windows one puts it.
@@ -310,11 +329,15 @@ DOLPHIN: str | None = None  # the setup's --dolphin, in place of Wheel Wizard's 
 
 
 def dolphin_command() -> list[str] | None:
-    """How Dolphin starts: Dolphin.exe, or on Linux a binary or a command line such as Wheel Wizard's `flatpak run
+    """How Dolphin starts: Dolphin.exe, on a Mac the program inside Dolphin.app, or on Linux a binary or a command line such as Wheel Wizard's `flatpak run
     org.DolphinEmu.dolphin-emu`; with neither given, Linux's Flatpak Dolphin, else dolphin-emu on PATH."""
     location = DOLPHIN or ww_config().get("DolphinLocation")
     if WINDOWS:
         return [location] if location else None
+    if MACOS:
+        apps = [Path(p) for p in (location, *(() if DOLPHIN else ("/Applications/Dolphin.app", HOME / "Applications/Dolphin.app"))) if p]
+        found = (app / "Contents" / "MacOS" / "Dolphin" if app.suffix == ".app" else app for app in apps)
+        return next(([str(exe)] for exe in found if exe.is_file()), [location] if location else None)
     if location:
         cmd = [location] if Path(location).is_file() else shlex.split(location)
         # Wheel Wizard's Flatpak names its own bundled Dolphin, which only runs inside that sandbox; a choice is kept as given.
@@ -341,7 +364,7 @@ def dolphin_tool(*paths: Path) -> list[str] | None:
     if Path(cmd[0]).name == "flatpak":
         return granted(["flatpak", "run", "--command=dolphin-tool", cmd[-1]], *paths)
     exe = Path(shutil.which(cmd[0]) or cmd[0])
-    tool = exe.with_name("DolphinTool.exe" if WINDOWS else "dolphin-tool")
+    tool = exe.parent.parent / "Helpers" / "dolphin-tool" if MACOS else exe.with_name("DolphinTool.exe" if WINDOWS else "dolphin-tool")
     return [str(tool)] if tool.is_file() else None
 
 
@@ -551,7 +574,19 @@ def generate(gen: Path, argv: list[str]) -> None:
     spec = importlib.util.spec_from_file_location(gen.stem, gen)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if module.main(argv):
+    if WINDOWS or MACOS:
+        failed = module.main(argv)
+    else:
+        # Python has crashed at random in these loops on Linux, cause unknown: each runs in a child, up to three times.
+        for _ in range(3):
+            child = multiprocessing.get_context("fork").Process(target=lambda: sys.exit(module.main(argv)))
+            child.start()
+            child.join()
+            failed = child.exitcode
+            if failed >= 0:
+                break
+            print(f"[code] {gen.name} crashed (signal {-failed})")
+    if failed:
         fail(f"{gen.name} {' '.join(argv)} failed")
 
 
@@ -990,6 +1025,38 @@ GetWindowRect = _win(_u32, "GetWindowRect", wintypes.BOOL, wintypes.HWND, ctypes
 GetWindowLongW = _win(_u32, "GetWindowLongW", wintypes.LONG, wintypes.HWND, ctypes.c_int)
 IsIconic = _win(_u32, "IsIconic", wintypes.BOOL, wintypes.HWND)
 GetSystemMetrics = _win(_u32, "GetSystemMetrics", ctypes.c_int, ctypes.c_int)
+CreateDesktopW = _win(_u32, "CreateDesktopW", wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPVOID,
+                      wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID)
+SetThreadDesktop = _win(_u32, "SetThreadDesktop", wintypes.BOOL, wintypes.HANDLE)
+FindWindowW = _win(_u32, "FindWindowW", wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR)
+HOOKPROC = WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+SetWindowsHookExW = _win(_u32, "SetWindowsHookExW", wintypes.HANDLE, ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD)
+UnhookWindowsHookEx = _win(_u32, "UnhookWindowsHookEx", wintypes.BOOL, wintypes.HANDLE)
+GetCurrentThreadId = _win(_k32, "GetCurrentThreadId", wintypes.DWORD)
+CreateJobObjectW = _win(_k32, "CreateJobObjectW", wintypes.HANDLE, wintypes.LPVOID, wintypes.LPCWSTR)
+SetInformationJobObject = _win(_k32, "SetInformationJobObject", wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID,
+                               wintypes.DWORD)
+AssignProcessToJobObject = _win(_k32, "AssignProcessToJobObject", wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE)
+WaitForSingleObject = _win(_k32, "WaitForSingleObject", wintypes.DWORD, wintypes.HANDLE, wintypes.DWORD)
+
+
+class STARTUPINFO(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR), ("lpDesktop", wintypes.LPWSTR),
+                ("lpTitle", wintypes.LPWSTR), ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD), ("dwXSize", wintypes.DWORD),
+                ("dwYSize", wintypes.DWORD), ("dwXCountChars", wintypes.DWORD), ("dwYCountChars", wintypes.DWORD),
+                ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD), ("wShowWindow", wintypes.WORD),
+                ("cbReserved2", wintypes.WORD), ("lpReserved2", wintypes.LPVOID), ("hStdInput", wintypes.HANDLE),
+                ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE)]
+
+
+class PROCESS_INFORMATION(ctypes.Structure):
+    _fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE), ("dwProcessId", wintypes.DWORD),
+                ("dwThreadId", wintypes.DWORD)]
+
+
+CreateProcessW = _win(_k32, "CreateProcessW", wintypes.BOOL, wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.LPVOID, wintypes.LPVOID,
+                      wintypes.BOOL, wintypes.DWORD, wintypes.LPVOID, wintypes.LPCWSTR, ctypes.POINTER(STARTUPINFO),
+                      ctypes.POINTER(PROCESS_INFORMATION))
 
 
 class MONITORINFO(ctypes.Structure):
@@ -1029,6 +1096,15 @@ TILES = 4  # slot windows side by side on the test display (place_windows)
 WM_CLOSE = 0x0010
 BM_CLICK = 0x00F5
 SMTO_ABORTIFHUNG = 2
+TEST_DESKTOP = "SplitScreen8Tests"
+WATCH_TITLE = "SplitScreen8 tests"  # tools/watch_tests.py's window
+GENERIC_ALL = 0x10000000
+JobObjectExtendedLimitInformation = 9
+JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x1000, 0x2000
+WH_CBT = 5
+HCBT_ACTIVATE = 5
+STARTF_USESTDHANDLES = 0x100
+INFINITE = 0xFFFFFFFF
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -1122,6 +1198,8 @@ def unattended_ini(layout: Layout, name: str, marker_name: str, active: bool, va
 
 
 def cmd_dolphin(layout: Layout, args) -> None:
+    if args.unattended:
+        to_test_desktop()
     rec = recorded_pid(layout)
     if rec is not None and dolphin_alive(*rec):
         fail(f"Dolphin is already running, pid {rec[0]}; install_8p.py stop")
@@ -1171,7 +1249,7 @@ def cmd_dolphin(layout: Layout, args) -> None:
     # Unattended runs render at native resolution with no anisotropy, so 8 views keep a smoke case
     # inside its timeouts; a launch you play keeps your GFX.ini.
     if args.unattended:
-        cmd += ["-C", f"GFX.Settings.InternalResolution={args.res}", "-C", "GFX.Enhancements.MaxAnisotropy=0"]
+        cmd += ["-C", f"Graphics.Settings.InternalResolution={args.res}", "-C", "Graphics.Enhancements.MaxAnisotropy=0"]
     # A menu script counts game frames, so unlimited speed changes no lane's timing. Not for a lane that
     # checks sound or shoots at a wall-clock time.
     if args.fast:
@@ -1199,6 +1277,11 @@ def cmd_dolphin(layout: Layout, args) -> None:
     if created is None:
         fail(f"cannot read the creation time of pid {proc.pid}; nothing recorded, so stop/shot will not touch it")
     guard(layout, layout.pid_file).write_text(f"{proc.pid} {created}\n", encoding="utf-8")
+    # The test desktop goes with its last process, and a Dolphin not attached to it by then dies as it starts (0xC0000142).
+    deadline = time.monotonic() + 30
+    while (os.environ.get("TEST_DISPLAY") == TEST_DESKTOP and dolphin_alive(proc.pid, created)
+           and not process_windows(proc.pid) and time.monotonic() < deadline):
+        time.sleep(0.05)
     print(f"[dolphin] pid {proc.pid}: {subprocess.list2cmdline(cmd)}")
 
 
@@ -1232,13 +1315,14 @@ def cmd_stop(layout: Layout, args) -> None:
     print(f"[stop] Dolphin pid {pid} {how}")
 
 
-def process_windows(pid: int) -> list[int]:
+def process_windows(pid: int | None) -> list[int]:
+    """The visible windows of pid, or of every process, on the calling thread's desktop."""
     found = []
 
     def visit(hwnd, _lparam):
         owner = wintypes.DWORD()
         GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and IsWindowVisible(hwnd):
+        if pid in (None, owner.value) and IsWindowVisible(hwnd):
             rc = wintypes.RECT()
             if GetClientRect(hwnd, ctypes.byref(rc)) and rc.right > rc.left and rc.bottom > rc.top:
                 found.append(hwnd)
@@ -1268,6 +1352,8 @@ def frame_rect(hwnd: int) -> wintypes.RECT:
 
 def screen_copy_blocker(hwnd: int, x: int, y: int, w: int, h: int) -> str | None:
     """Why a copy of the screen at the client area would not show this window, or None if it would."""
+    if os.environ.get("TEST_DISPLAY") == TEST_DESKTOP:
+        return "its desktop is not the one displayed"
     if IsIconic(hwnd):
         return "minimised"
     vx, vy = GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN)
@@ -1338,6 +1424,12 @@ def capture_window(hwnd: int) -> tuple[int, int, bytes | None, str]:
     return w, h, pixels, method
 
 
+def rgb_bytes(w: int, h: int, bgra: bytes) -> bytes:
+    rgb = bytearray(w * h * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
+    return bytes(rgb)
+
+
 def png_bytes(w: int, h: int, rgb: bytes) -> bytes:
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
@@ -1354,6 +1446,45 @@ def dpi_aware() -> None:
         ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
     except (OSError, AttributeError):
         ctypes.WinDLL("user32").SetProcessDPIAware()
+
+
+def open_test_desktop() -> int:
+    desktop = CreateDesktopW(TEST_DESKTOP, None, None, 0, GENERIC_ALL, None)  # opens it when it exists
+    if not desktop:
+        fail(f"cannot create the desktop {TEST_DESKTOP} (error {ctypes.get_last_error()})")
+    return desktop
+
+
+def to_test_desktop() -> None:
+    """With TEST_DISPLAY=hidden, runs this command again on a desktop of its own and exits with its code: windows there,
+    its children's too, never take the keyboard. subprocess cannot name a desktop, but a child inherits its parent's.
+    There TEST_DISPLAY holds the desktop's name, so nothing it starts comes here again."""
+    if not WINDOWS or build_code.load_env().get("TEST_DISPLAY") != "hidden":
+        return
+    open_test_desktop()
+    if not FindWindowW(None, WATCH_TITLE):
+        subprocess.Popen([sys.executable, str(Path(__file__).with_name("watch_tests.py"))], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    std = [msvcrt.get_osfhandle(fd) for fd in range(3)]
+    for handle in std:
+        os.set_handle_inheritable(handle, True)
+    start = STARTUPINFO(cb=ctypes.sizeof(STARTUPINFO), lpDesktop=TEST_DESKTOP, dwFlags=STARTF_USESTDHANDLES,
+                        hStdInput=std[0], hStdOutput=std[1], hStdError=std[2])
+    child, code = PROCESS_INFORMATION(), wintypes.DWORD()
+    sys.stdout.flush()
+    os.environ["TEST_DISPLAY"] = TEST_DESKTOP
+    cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([sys.executable, *sys.orig_argv[1:]]))
+    if not CreateProcessW(None, cmd, None, None, True, 0, None, None, ctypes.byref(start), ctypes.byref(child)):
+        fail(f"cannot start {cmd.value} on {TEST_DESKTOP} (error {ctypes.get_last_error()})")
+    # Stopping this process stops the run, which nobody could see going on; the games it started are `stop`'s, as ever.
+    job, limits = CreateJobObjectW(None, None), ctypes.create_string_buffer(144)  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    struct.pack_into("<I", limits, 16, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
+    if not (SetInformationJobObject(job, JobObjectExtendedLimitInformation, limits, len(limits))
+            and AssignProcessToJobObject(job, child.hProcess)):
+        print(f"[install_8p] stop this run with taskkill /T (no job object, error {ctypes.get_last_error()})", file=sys.stderr)
+    WaitForSingleObject(child.hProcess, INFINITE)
+    GetExitCodeProcess(child.hProcess, ctypes.byref(code))
+    sys.exit(ctypes.c_int(code.value).value)
 
 
 def test_display() -> tuple[wintypes.RECT, wintypes.RECT, float, int]:
@@ -1439,10 +1570,8 @@ def save_shots(layout: Layout, pid: int, out: Path, stamp: str, windows: list[in
             print(f"[shot] refused window {n}  {w}x{h}  {method}  {window_title(hwnd)!a}")
             refused += 1
             continue
-        rgb = bytearray(w * h * 3)
-        rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
         path = out / f"{stamp}-{n}.png"
-        path.write_bytes(png_bytes(w, h, bytes(rgb)))
+        path.write_bytes(png_bytes(w, h, rgb_bytes(w, h, bgra)))
         print(f"[shot] {path}  {w}x{h}  {method}  {window_title(hwnd)!a}")
         written += 1
     return written, refused
@@ -1452,6 +1581,8 @@ def cmd_shot(layout: Layout, args) -> None:
     rec = recorded_pid(layout)
     if rec is None or not dolphin_alive(*rec):
         fail(f"no running Dolphin recorded in {layout.pid_file}; start one with install_8p.py dolphin")
+    if not process_windows(rec[0]):
+        to_test_desktop()
     out = args.out if args.out is not None else layout.root / "shots"
     written, refused = save_shots(layout, rec[0], out, time.strftime("%Y%m%d-%H%M%S"))
     if refused:
@@ -1658,11 +1789,15 @@ def setup_installer(args) -> Path:
 # Where a machine with no C development files (SteamOS) builds and plays WiiCompiled: glibc's, and GL drivers by extension.
 # A runtime runs by its full ref; flatpak run takes a short one for an app.
 FLATPAK_SDK = "runtime/org.freedesktop.Sdk/x86_64/25.08"
+UNIX_SETUP = "WiiCompiled-Setup.run" if MACOS else "WiiCompiled-Setup.AppImage"
 
 
 def wiicompiled_command(layout: Layout, *argv: str) -> list[str]:
     """The copy's AppRun (its WiiCompiled setup and launcher) with argv, inside FLATPAK_SDK when it was built there.
-    XDG_DATA_HOME goes inside the sandbox only: flatpak itself keeps a user's runtimes under it."""
+    XDG_DATA_HOME goes inside the sandbox only: flatpak itself keeps a user's runtimes under it. On a Mac, its .run."""
+    if MACOS:
+        # Both: the game and the .run's shell read HOME, but .NET asks macOS, which ignores HOME for CFFIXED_USER_HOME.
+        return ["env", f"HOME={layout.wc_home}", f"CFFIXED_USER_HOME={layout.wc_home}", str(layout.wc_setup / UNIX_SETUP), *argv]
     apprun = layout.wc_setup / "squashfs-root" / "AppRun"
     if not (layout.wc_setup / "flatpak-sdk.txt").exists():
         return ["env", f"XDG_DATA_HOME={layout.root}", str(apprun), *argv]
@@ -1685,14 +1820,9 @@ def links_natively(layout: Layout) -> bool:
         shutil.rmtree(probe)
 
 
-def linux_wiicompiled(layout: Layout, installer: Path) -> int:
-    """Install, repair or upgrade the copy's WiiCompiled from an AppImage: unpacked once, so it needs no FUSE and keeps
-    one path (its build reruns whole when the compiler's path changes), then its install over the copy's RR pack."""
-    appimage = guard(layout, layout.wc_setup / "WiiCompiled-Setup.AppImage")
+def unpack_appimage(layout: Layout, appimage: Path) -> None:
+    """Unpacked once, so it needs no FUSE and keeps one path (its build reruns whole when the compiler's path changes)."""
     unpacked = guard(layout, layout.wc_setup / "unpacked.sha256")  # written last, so a stopped unpack runs again
-    if installer.resolve() != appimage.resolve() and (not appimage.exists() or sha256(appimage) != sha256(installer)):
-        copy_file(layout, installer, appimage)
-        appimage.chmod(0o755)
     if not unpacked.exists() or unpacked.read_text(encoding="utf-8") != sha256(appimage):
         shutil.rmtree(guard(layout, layout.wc_setup / "squashfs-root"), ignore_errors=True)
         subprocess.run([str(appimage), "--appimage-extract"], cwd=layout.wc_setup, check=True, stdout=subprocess.DEVNULL)
@@ -1708,6 +1838,20 @@ def linux_wiicompiled(layout: Layout, installer: Path) -> int:
                             "https://dl.flathub.org/repo/flathub.flatpakrepo"], check=True)
             subprocess.run(["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", FLATPAK_SDK], check=True)
         sdk.write_text(FLATPAK_SDK + "\n", encoding="utf-8")
+
+
+def unix_wiicompiled(layout: Layout, installer: Path) -> int:
+    """Install, repair or upgrade the copy's WiiCompiled from an AppImage or a Mac's .run, over the copy's RR pack."""
+    setup = guard(layout, layout.wc_setup / UNIX_SETUP)
+    if installer.resolve() != setup.resolve() and (not setup.exists() or sha256(setup) != sha256(installer)):
+        if MACOS:  # a .run unpacks itself and its translator once per version number, which two builds can share
+            if (unpacked := guard(layout, layout.wc_userdata / "FrontendSetup")).exists():
+                shutil.rmtree(unpacked)
+            guard(layout, layout.wc_userdata / "BuildWorkspace" / ".bundle-version").unlink(missing_ok=True)
+        copy_file(layout, installer, setup)
+        setup.chmod(0o755)
+    if not MACOS:
+        unpack_appimage(layout, setup)
     argv = ["install", "--game", str(layout.disc), "--retro-dir", str(layout.rr), *WC_PAYLOAD_FLAGS, "--progress-json"]
     cmd = wiicompiled_command(layout, *argv)
     print(f"[wiicompiled] {' '.join(cmd)}")
@@ -1720,7 +1864,7 @@ def linux_wiicompiled(layout: Layout, installer: Path) -> int:
 
 def install_wiicompiled(layout: Layout, installer: Path) -> int:
     if not WINDOWS:
-        return linux_wiicompiled(layout, installer)
+        return unix_wiicompiled(layout, installer)
     backup_shortcuts(layout)
     try:
         return run_setup_exe(installer, ["--silent", "--portable", "--install-dir", str(layout.wc_install),
@@ -1732,7 +1876,7 @@ def install_wiicompiled(layout: Layout, installer: Path) -> int:
 
 def repair_wiicompiled(layout: Layout) -> int:
     if not WINDOWS:
-        return linux_wiicompiled(layout, layout.wc_setup / "WiiCompiled-Setup.AppImage")
+        return unix_wiicompiled(layout, layout.wc_setup / UNIX_SETUP)
     return run_setup_exe(layout.wc_install / "WiiCompiled-Setup.exe",
                          ["--repair-products", "--install-dir", str(layout.wc_install), "--retro-dir", str(layout.rr),
                           *WC_PAYLOAD_FLAGS, "--progress-json"], "repair")
@@ -1748,8 +1892,8 @@ def installed_wc_version(layout: Layout) -> str:
 # Any failure after the rename (a nonzero setup, an exception, Ctrl+C) puts both back; by hand: delete
 # Install, rename Install-v<old> back, and copy backup/wc-userdata-<stamp> over UserData.
 def upgrade_wiicompiled(layout: Layout, installer: Path) -> int:
-    if not WINDOWS:  # the new AppImage's install builds over the old one in place
-        return linux_wiicompiled(layout, installer)
+    if not WINDOWS:  # the new setup's install builds over the old one in place
+        return unix_wiicompiled(layout, installer)
     old = installed_wc_version(layout)
     keep = guard(layout, layout.wc_install.with_name(f"Install-v{old}"))
     if keep.exists():
@@ -2062,6 +2206,7 @@ def cmd_wiicompiled(layout: Layout, args) -> None:
     if args.action == "patch":
         sys.exit(build_patched(layout, installed_exe, wc_base(layout, args.base)))
     if args.action == "run":
+        to_test_desktop()
         sys.exit(run_wiicompiled(layout, installed_exe, args.seconds, args.shot_every, args.patched))
     if args.patched:
         exe = patched_exe(layout, installed_exe)

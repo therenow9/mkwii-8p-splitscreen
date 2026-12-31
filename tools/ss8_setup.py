@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """MKWii 8P Splitscreen setup: 5-8 player splitscreen for Mario Kart Wii, on Retro Rewind and on the game alone.
 
-Each build installs as its own copy under one folder (default Documents/MKWii 8 Player), made from this PC's own files,
+Each build installs as its own copy under one folder (default Documents/MKWii 8 Player, on a Mac ~/MKWii 8 Player), made from this PC's own files,
 which are only read: the disc, Retro Rewind and Dolphin's pad settings, from Wheel Wizard or picked by hand.
   Retro Rewind/     a copy of Retro Rewind with SplitScreen8, offline only; your own Retro Rewind is left alone
   Mario Kart Wii/   Mario Kart Wii with SplitScreen8 and nothing else
-Each copy gets a "Play (Dolphin)", a "Play (WiiCompiled)" with its own WiiCompiled (about 5 GB), or both (.cmd, on Linux .sh);
+Each copy gets a "Play (Dolphin)", a "Play (WiiCompiled)" with its own WiiCompiled (about 5 GB), or both (.cmd, on Linux .sh, on a Mac .command);
 with wii, also a Wii image for USB Loader GX in its Wii/wbfs/, to copy into the drive's wbfs folder.
 
 With none of --builds, --targets, --root and --yes the setup opens its window; with any of them it installs in the
@@ -14,6 +14,7 @@ console, a flag left out taking its default.
 Usage:
   "MKWii 8P Splitscreen Setup.exe" [--builds rr,mkw] [--targets dolphin,wiicompiled,wii] [--root DIR] [--rr DIR] [--fetch-rr] [--disc FILE] [--dolphin EXE] [--game-list] [--yes]
   "MKWii 8P Splitscreen Setup" ... [--dolphin "flatpak run org.DolphinEmu.dolphin-emu" | /usr/bin/dolphin-emu]   on Linux
+  "MKWii 8P Splitscreen Setup.app/Contents/MacOS/MKWii 8P Splitscreen Setup" ... [--dolphin /Applications/Dolphin.app]   on a Mac
   ss8_setup.py --payload DIR ...        from the source tree, with a release's payload/ (tools/release.py)
 """
 from __future__ import annotations
@@ -30,9 +31,11 @@ import queue
 import shlex
 import shutil
 import signal
+import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import tkinter as tk
 import traceback
@@ -56,12 +59,15 @@ RR_SERVER = "https://update.rwfc.net/RetroRewind/"  # Wheel Wizard's; the versio
 RR_ZIPS = "https://cdn.update.rwfc.net/RetroRewind/zip/"
 TITLE = "MKWii 8P Splitscreen Setup"
 WINDOWS = sys.platform == "win32"
-WC_SETUP = "WiiCompiled-Setup.exe" if WINDOWS else "WiiCompiled-Setup.AppImage"
+MACOS = sys.platform == "darwin"
+WC_SETUP = f"WiiCompiled-Setup.{'exe' if WINDOWS else 'run' if MACOS else 'AppImage'}"
 WIT = "wit/wit.exe" if WINDOWS else "wit/wit"
-PLAY = ".cmd" if WINDOWS else ".sh"
+PLAY = ".cmd" if WINDOWS else ".command" if MACOS else ".sh"
 
 
 def documents() -> Path:
+    if MACOS:  # iCloud Drive may be syncing Documents, and a copy is 5 GB or more
+        return Path.home()
     # xdg-user-dir prints the home folder for a Documents folder it has no entry for.
     if not WINDOWS and shutil.which("xdg-user-dir"):
         return Path(subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True).stdout.strip() or Path.home())
@@ -71,6 +77,9 @@ def documents() -> Path:
 # WiiCompiled's own build files sit 200 characters below the folder, near Windows' 260, so the name stays short.
 DEFAULT_ROOT = documents() / "MKWii 8 Player"
 WC_MARK = "ss8-installer.sha256"  # in a copy's WiiCompiled Install: the installer it came from, which WiiCompiled does not record
+PAL_TV_NOTE = ("These Wii images are made from a PAL (European) disc, so they send a European picture signal. If a US or Japanese "
+               "TV shows no picture, set each game's Video Mode to Force NTSC in USB Loader GX, or install again into a new "
+               "folder with your own region's disc.")
 MODS_NOTE = ("Custom characters or other mods were found in this Retro Rewind ({}). 5-8 players don't have the memory "
              "for them, so they won't be copied to the 8-player copy. Your own Retro Rewind keeps them.")
 LIST_NAND = "/SplitScreen8"  # the game list's NAND folder for RR's settings, apart from the player's own Retro Rewind's
@@ -100,7 +109,9 @@ def picks(picked: str, allowed, flag: str) -> list[str]:
 
 
 def load(args: argparse.Namespace):
-    payload = args.payload or (Path(sys.executable).resolve().parent.parent / "payload" if getattr(sys, "frozen", False) else None)
+    payload = args.payload or (
+        # Inside the app on a Mac, which starts a downloaded one from a copy that has nothing beside it.
+        Path(sys.executable).resolve().parent.parent / ("Resources/payload" if MACOS else "payload") if getattr(sys, "frozen", False) else None)
     if payload is None or not (payload / "release.json").exists():
         sys.exit(f"no release payload at {payload}; from the source tree pass --payload")
     release = json.loads((payload / "release.json").read_text(encoding="utf-8"))
@@ -127,7 +138,7 @@ def use_rr(i8, folder: Path) -> None:
 
 def use_dolphin(i8, location: str) -> None:
     exe = Path(location)
-    i8.DOLPHIN = str(exe.resolve()) if exe.is_file() else location  # on Linux, also a command line
+    i8.DOLPHIN = str(exe.resolve()) if exe.is_file() else location  # on a Mac an .app; on Linux, also a command line
     if exe.is_file() and (exe.resolve().parent / "portable.txt").exists():  # a portable Dolphin keeps its settings in User beside it
         i8.DOLPHIN_USER_SRC = exe.resolve().parent / "User"
     else:
@@ -136,7 +147,7 @@ def use_dolphin(i8, location: str) -> None:
 
 def follow_dolphin(i8) -> None:
     """On Linux, the pads and settings of the Dolphin that plays, Flatpak's or the native one, unless Wheel Wizard names a folder."""
-    if WINDOWS or i8.ww_config().get("UserFolderPath") or (cmd := i8.dolphin_command()) is None:
+    if WINDOWS or MACOS or i8.ww_config().get("UserFolderPath") or (cmd := i8.dolphin_command()) is None:
         return
     folders = i8.dolphin_folders()
     i8.DOLPHIN_USER_SRC = (folders[2] if Path(cmd[0]).name == "flatpak"
@@ -184,11 +195,13 @@ def download(url: str, dest: Path | None = None) -> bytes | None:
     if dest and dest.exists():
         return None
     part = dest and dest.with_name(dest.name + ".part")
+    # python.org's Python for the Mac brings no certificates of its own.
+    context = ssl.create_default_context(cafile="/etc/ssl/cert.pem") if MACOS else None
     for _ in range(5):
         have = part.stat().st_size if part and part.exists() else 0
         headers = {"User-Agent": TITLE.replace(" ", "")} | ({"Range": f"bytes={have}-"} if have else {})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60, context=context) as r:
                 if dest is None:
                     return r.read()
                 total = r.headers.get("Content-Range", "").rpartition("/")[2] or r.headers.get("Content-Length")
@@ -369,6 +382,10 @@ def install(args: argparse.Namespace) -> int:
                  "Dolphin: pick your Dolphin")
     if "wiicompiled" in targets and WC_SETUP not in release["files"]:
         sys.exit(f"this release has no {WC_SETUP}: install for Dolphin, or download a release that has it")
+    if MACOS and "wiicompiled" in targets and subprocess.run(["xcode-select", "-p"], capture_output=True).returncode:
+        subprocess.run(["xcode-select", "--install"], capture_output=True)
+        sys.exit("WiiCompiled builds the game on this Mac, which needs Apple's Command Line Tools. Finish Apple's installer "
+                 "(it has just been opened), then press Install again")
     if "wii" in targets:
         if WIT not in release["files"]:
             sys.exit("this release has no wit, which makes the Wii images: download a release that has it")
@@ -379,6 +396,8 @@ def install(args: argparse.Namespace) -> int:
     for name, digest in release["files"].items():
         if i8.sha256(payload / name) != digest:
             sys.exit(f"{payload / name} is not the file this release shipped: download the release again")
+    if MACOS and "wii" in targets:  # macOS may refuse to run it from inside a downloaded app; a copy has no such mark
+        i8.WIT = Path(shutil.copy(i8.WIT, tempfile.mkdtemp()))
     layouts = {b: i8.Layout(root / BUILDS[b][0], BUILDS[b][1]) for b in builds}
     need, _ = space(i8, release, layouts, targets, fetch)
     existing = next(p for p in (root, *root.parents) if p.exists())
@@ -441,7 +460,9 @@ def install(args: argparse.Namespace) -> int:
             if WINDOWS:
                 # cmd.exe reads a batch file in the console's code page and expands %, so UTF-8 is switched on and % doubled.
                 line = f'@start "" {command}'.replace("%", "%%")
-                play.write_bytes(f"@chcp 65001>nul\r\n{line}\r\n".encode("utf-8"))
+                # Some programs set this to 0 for the whole PC, which hides GameCube adapters from WiiCompiled: clear it for this start.
+                env = "@setlocal\r\n@set SDL_JOYSTICK_HIDAPI_GAMECUBE=\r\n" if name.startswith("Play (WiiCompiled)") else ""
+                play.write_bytes(f"@chcp 65001>nul\r\n{env}{line}\r\n".encode("utf-8"))
             else:
                 play.write_bytes(f"#!/bin/sh\nexec {command}\n".encode("utf-8"))
                 play.chmod(0o755)
@@ -453,6 +474,8 @@ def install(args: argparse.Namespace) -> int:
         print(f"Play from each copy's \"Play (...){PLAY}\"" + (", or from Dolphin's game list." if list_folder else "."))
     if "wii" in targets:
         print("On a Wii: copy each copy's Wii/wbfs/ folders into the wbfs folder on USB Loader GX's drive.")
+        if i8.game_id(i8.game_disc()) == "RMCP01":
+            print(PAL_TV_NOTE)
     return 0
 
 
@@ -461,7 +484,7 @@ def window(args: argparse.Namespace) -> int:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     win = tk.Tk()
     win.title(TITLE)
-    win.resizable(False, False)
+    win.resizable(MACOS, MACOS)  # a Mac keeps a locked window at the size it had while still half built
     win.report_callback_exception = lambda *exc: messagebox.showerror(TITLE, "".join(traceback.format_exception(*exc)), parent=win)
     try:
         payload, release, i8 = load(args)
@@ -495,6 +518,8 @@ def window(args: argparse.Namespace) -> int:
     style.configure("Warn.TLabel", foreground="#bc4c00")
     f = ttk.Frame(win, padding=(20, 16, 20, 16))
     f.grid(sticky="nsew")
+    win.rowconfigure(0, weight=1)
+    f.rowconfigure((5, 6), weight=1)  # a screen too short for the window cuts these rows, never the buttons below them
     ttk.Label(f, text=f"MKWii 8P Splitscreen {release['version']}", style="Head.TLabel").grid(row=0, column=0, sticky="w")
     ttk.Label(f, text="5 to 8 player local splitscreen for Mario Kart Wii", style="Sub.TLabel").grid(
         row=1, column=0, sticky="w", pady=(0, 10))
@@ -516,11 +541,11 @@ def window(args: argparse.Namespace) -> int:
         "rr": (f"Retro Rewind {release['rr_version']} folder", "Only for the Retro Rewind build: its RetroRewind6 folder.",
                i8.RR_SRC if (i8.RR_SRC / "version.txt").exists() else None, lambda p: use_rr(i8, p),
                lambda: rr_problem(i8, release), lambda: filedialog.askdirectory(parent=win)),
-        "dolphin": ("Dolphin (Dolphin.exe)" if WINDOWS else "Dolphin (dolphin-emu, or a command such as flatpak run ...)",
-                    "Only to play in Dolphin.", (cmd := i8.dolphin_command()) and (cmd[0] if WINDOWS else shlex.join(cmd)),
+        "dolphin": ("Dolphin (Dolphin.exe)" if WINDOWS else "Dolphin (Dolphin.app)" if MACOS else "Dolphin (dolphin-emu, or a command such as flatpak run ...)",
+                    "Only to play in Dolphin.", (cmd := i8.dolphin_command()) and (cmd[0] if WINDOWS or MACOS else shlex.join(cmd)),
                     lambda p: use_dolphin(i8, str(p)), lambda: dolphin_problem(i8.dolphin_command()),
                     lambda: filedialog.askopenfilename(parent=win, filetypes=[
-                        ("Dolphin", "Dolphin.exe" if WINDOWS else "dolphin-emu*"), ("All files", "*.*")])),
+                        ("Dolphin", "Dolphin.exe" if WINDOWS else "*.app" if MACOS else "dolphin-emu*"), ("All files", "*.*")])),
     }
 
     def field(key: str) -> str:
@@ -653,7 +678,7 @@ def window(args: argparse.Namespace) -> int:
         tip = listing["tip"] = tk.Toplevel(win)
         tip.wm_overrideredirect(True)
         tip.wm_geometry(f"+{list_box.winfo_rootx() + 16}+{list_box.winfo_rooty() + list_box.winfo_height() + 4}")
-        tk.Label(tip, text=text, justify="left", wraplength=420, background="#ffffe1", relief="solid", borderwidth=1,
+        tk.Label(tip, text=text, justify="left", wraplength=420, foreground="black", background="#ffffe1", relief="solid", borderwidth=1,
                  padx=6, pady=4).pack()
 
     def list_tip_hide(_) -> None:
@@ -664,7 +689,7 @@ def window(args: argparse.Namespace) -> int:
     list_box.bind("<Enter>", list_tip_show)
     list_box.bind("<Leave>", list_tip_hide)
     dest = ttk.LabelFrame(f, text="Install to", padding=(10, 6))
-    dest.grid(row=5, column=0, sticky="ew", pady=(0, 8))
+    dest.grid(row=5, column=0, sticky="new", pady=(0, 8))
     root_var = tk.StringVar(win, value=str(DEFAULT_ROOT))
     entry = ttk.Entry(dest, textvariable=root_var, width=58)
     entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
@@ -710,7 +735,7 @@ def window(args: argparse.Namespace) -> int:
         if "frame" in state:
             state["frame"].destroy()
         prog = state["frame"] = ttk.LabelFrame(f, text="Installing", padding=(10, 6))
-        prog.grid(row=6, column=0, sticky="ew")
+        prog.grid(row=6, column=0, sticky="new")
         state["status"] = ttk.Label(prog, text="Checking your files and the release", wraplength=520)
         state["status"].grid(row=0, column=0, sticky="w")
         state["bar"] = ttk.Progressbar(prog, length=520, maximum=len(builds) * (2 + len({"wiicompiled", "wii"} & set(targets))) + fetch)
@@ -785,10 +810,12 @@ def window(args: argparse.Namespace) -> int:
         if "wii" in state["targets"]:
             done.append(f"On a Wii: copy each copy's {os.path.join('Wii', 'wbfs')} folders into the wbfs folder on your "
                         "USB Loader GX drive.")
+            if i8.game_id(Path(field("disc"))) == "RMCP01":
+                done.append(PAL_TV_NOTE)
         state["status"].configure(text="\n".join(done))
         state["frame"].configure(text="Done")
         ttk.Button(bar, text="Open folder", default="active", command=lambda: os.startfile(state["root"]) if WINDOWS else
-                   subprocess.Popen(["xdg-open", str(state["root"])])).grid(
+                   subprocess.Popen(["open" if MACOS else "xdg-open", str(state["root"])])).grid(
             row=0, column=0, padx=(0, 6))
         go.grid_remove()
 
@@ -815,12 +842,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--builds", help="rr, mkw or rr,mkw (default: rr,mkw)")
     ap.add_argument("--targets", help="any of dolphin, wiicompiled, wii, comma-separated (default: dolphin,wiicompiled)")
-    ap.add_argument("--root", type=Path, help="the folder both copies go in (default: Documents/MKWii 8 Player)")
+    ap.add_argument("--root", type=Path, help="the folder both copies go in (default: Documents/MKWii 8 Player, on a Mac ~/MKWii 8 Player)")
     ap.add_argument("--rr", type=Path, help="your RetroRewind6 folder, in place of Wheel Wizard's")
     ap.add_argument("--fetch-rr", action="store_true",
                     help="when that Retro Rewind is missing or another version, download the right one into --root")
     ap.add_argument("--disc", type=Path, help="your Mario Kart Wii disc image (PAL, USA or Japan), in place of Wheel Wizard's")
-    ap.add_argument("--dolphin", help="your Dolphin.exe (on Linux a binary or a command line), in place of Wheel Wizard's")
+    ap.add_argument("--dolphin", help="your Dolphin.exe (on a Mac Dolphin.app, on Linux a binary or a command line), in place of Wheel Wizard's")
     ap.add_argument("--game-list", action="store_true",
                     help="with dolphin, also put each copy in Dolphin's game list (a .json in its game folder)")
     ap.add_argument("--payload", type=Path, help="the release's payload/ (default: the one beside this setup)")

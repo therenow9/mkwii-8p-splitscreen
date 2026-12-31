@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build a SplitScreen8 release zip: both Code.pul builds from a clean tree, the frozen player setup, and the payload.
 
-  release.py [--version V] [--dirty-root] [--linux build/linux]
+  release.py [--version V] [--dirty-root] [--linux build/linux] [--macos build/macos]
   release.py --fetch-wit      only fetch wit into build/wit/, where install_8p.py wii takes it
-  release.py --freeze DIR     only freeze the setup into DIR (tools/build_linux.sh runs it on Linux)
+  release.py --freeze DIR     only freeze the setup into DIR (tools/build_linux.sh and build_macos.sh run it)
 
 Into build/release/mkwii-8p-splitscreen-<V>.zip (V defaults to dev-<root commit>):
   MKWii 8P Splitscreen Setup/  tools/ss8_setup.py frozen by PyInstaller (onedir, no UPX), with the menu generator and wuj5
@@ -18,6 +18,8 @@ Into build/release/mkwii-8p-splitscreen-<V>.zip (V defaults to dev-<root commit>
   SOURCE.txt                 each component's public repository at the commit built
 With --linux, also mkwii-8p-splitscreen-<V>-linux-x86_64.tar.gz: the same Code.pul and Loader.pul, and in place of the
 Windows files tools/build_linux.sh's WiiCompiled-Setup.AppImage and frozen setup, and wit's own Linux build.
+With --macos, also mkwii-8p-splitscreen-<V>-macos-kit.tar.gz: all that tools/build_macos.sh makes the .dmg from on a Mac
+(.github/workflows/macos.yml) but the WiiCompiled-Setup.run it names, which package.yml builds in WiiCompiled's repository.
 
 Run it with a Python that has PyInstaller (README.md, The release zip). It refuses a dirty rr-pulsar, wuj5 or Wiicompiled, a
 submodule not at the commit the root records, a repository that is not public or lacks the commit, a missing README.txt,
@@ -73,13 +75,18 @@ CYGWIN_SOURCE = CYGWIN_SRC[0].rsplit("/", 1)[1]
 # wit 3.05a's own Linux build of the same release: one static binary, its licence beside it.
 WIT_LINUX = ("https://wit.wiimm.de/download/wit-v3.05a-r8638-x86_64.tar.gz",
              "df95a14f1b4b2bd95d3111b70c6304e91d4ed3e4c7f72b1ad5306c3616d8933f")
+# And its Mac build, one program for both processors.
+WIT_MACOS = ("https://wit.wiimm.de/download/wit-v3.05a-r8638-mac.tar.gz",
+             "670fd1920eb0390ecdc2553942df71f0ced43c63c8e83588a23705b569d25213")
+# The commit of the Retro Rewind release the fork runs on (6.14.3); the fork's own base may be a later one.
+RR_RELEASE = "5803d8b7"
 SETUP_NAME = "MKWii 8P Splitscreen Setup"
 DOCS = ROOT / "tools" / "release_docs"
 # rr-pulsar files under their own licence, each stated in the file's leading comment block.
 NOTICES = ["KamekInclude/kamek.hpp", "PulsarEngine/Extensions/Cosmos/WUP028.cpp", "PulsarEngine/IO/Patches.cpp",
            "PulsarEngine/Sound/BRSARPatches.cpp", "PulsarEngine/Network/GPReport.cpp", "PulsarEngine/Network/WiiLink.cpp",
            "PulsarEngine/Network/RSA.cpp", "PulsarEngine/Network/SHA256.cpp", "PulsarEngine/Network/Ranking.hpp",
-           "PulsarEngine/UI/CtrlRaceBase/InputViewer.cpp"]
+           "PulsarEngine/UI/CtrlRaceBase/InputViewer.cpp", "PulsarEngine/Gamemodes/PracticeMode/TTPracticeCheckpoints.cpp"]
 
 
 def git(repo: Path, *argv: str) -> str:
@@ -108,13 +115,15 @@ def fetch_wit() -> None:
 
 
 def freeze(dist: Path, work: Path) -> None:
-    """tools/ss8_setup.py frozen by PyInstaller into dist/SETUP_NAME, with what it reads at run time; a Linux freeze
-    also writes its Python's and PyInstaller's licences and versions into dist/, where release.py --linux takes them."""
+    """tools/ss8_setup.py frozen by PyInstaller into dist/SETUP_NAME, with what it reads at run time; a Linux or Mac
+    freeze also writes its Python's and PyInstaller's licences and versions into dist/, for the archive's LICENSES."""
     shutil.rmtree(work, ignore_errors=True)
     data = [install_8p.GENERATOR, install_8p.SAME_GENERATOR, WUJ5 / "LICENSE", DOCS / "wii-wheel.ico", *sorted(WUJ5.glob("*.py"))]
     windows = ["--hide-console", "hide-early", "--icon", str(DOCS / "wii-wheel.ico")] if install_8p.WINDOWS else []
+    macos = ["--windowed", "--target-architecture", "universal2", "--icon", str(DOCS / "wii-wheel.ico"),
+             "--osx-bundle-identifier", "io.github.therenow9.mkwii-8p-splitscreen"] if install_8p.MACOS else []
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--noupx", "--console",
-                    *windows, "--name", SETUP_NAME, "--distpath", str(dist), "--workpath", str(work / "work"),
+                    *windows, *macos, "--name", SETUP_NAME, "--distpath", str(dist), "--workpath", str(work / "work"),
                     "--specpath", str(work), "--paths", str(ROOT / "tools"), "--paths", str(WUJ5),
                     *(a for m in WUJ5_MODULES for a in ("--hidden-import", m)),
                     *(a for f in data for a in ("--add-data", f"{f}{os.pathsep}{f.parent.relative_to(ROOT).as_posix()}")),
@@ -128,7 +137,7 @@ def freeze(dist: Path, work: Path) -> None:
 
 
 def python_licence() -> Path:
-    # python.org's Windows layout keeps it at the top; a Linux one under lib/.
+    # python.org's Windows layout keeps it at the top; a Linux or Mac one under lib/.
     return next(p for p in (Path(sys.base_prefix) / "LICENSE.txt",
                             Path(sys.base_prefix) / "lib" / f"python{sys.version_info[0]}.{sys.version_info[1]}" / "LICENSE.txt")
                 if p.exists())
@@ -139,23 +148,23 @@ def pyinstaller_licence() -> Path:
     return Path(pyinstaller.locate_file(next(f for f in pyinstaller.files if f.name == "COPYING.txt")))
 
 
-def write_docs(stage: Path, release: dict, urls: dict, linux: Path | None = None) -> None:
+def write_docs(stage: Path, release: dict, urls: dict, linux: Path | None = None, macos: bool = False) -> None:
     shutil.copy2(DOCS / "README.txt", stage / "README.txt")
-    rr, wit, py = Path("Retro Rewind (rr-pulsar)"), Path("wit" if linux else "wit and Cygwin"), Path("Python and PyInstaller")
+    rr, wit, py = Path("Retro Rewind (rr-pulsar)"), Path("wit" if linux or macos else "wit and Cygwin"), Path("Python and PyInstaller")
     versions = json.loads((linux / "setup" / "versions.json").read_text(encoding="utf-8")) if linux else \
-        {"python": platform.python_version(), "pyinstaller": distribution("pyinstaller").version}
+        macos_versions() if macos else {"python": platform.python_version(), "pyinstaller": distribution("pyinstaller").version}
     copies = {Path("SplitScreen8/LICENSE.txt"): ROOT / "LICENSE",
               rr / "LICENSE.txt": PULSAR / "LICENSE", rr / "LICENSE_mkw-sp.txt": PULSAR / "LICENSE_mkw-sp",
               rr / "LICENSE_pulsar.txt": PULSAR / "LICENSE_pulsar", rr / "Kamek LICENSE.txt": DOCS / "licenses" / "Kamek LICENSE.txt",
               Path("wuj5/LICENSE.txt"): WUJ5 / "LICENSE",
               Path("WiiCompiled/LICENSE.txt"): WC / "LICENSE", Path("WiiCompiled/THIRD-PARTY-NOTICES.md"): WC / "THIRD-PARTY-NOTICES.md",
-              wit / "wit gpl-2.0.txt": WIT_DIR / ("linux" if linux else "") / "gpl-2.0.txt"}
+              wit / "wit gpl-2.0.txt": WIT_DIR / ("linux" if linux else "macos" if macos else "") / "gpl-2.0.txt"}
     if linux:
         copies |= {wit / "glibc COPYING.LIB.txt": DOCS / "licenses" / "glibc COPYING.LIB.txt",
                    Path("WiiCompiled/AppImage toolchain.txt"): linux / "WiiCompiled-Setup.AppImage.toolchain.txt",
                    py / "Python LICENSE.txt": linux / "setup" / "licenses" / "Python LICENSE.txt",
                    py / "PyInstaller COPYING.txt": linux / "setup" / "licenses" / "PyInstaller COPYING.txt"}
-    else:
+    elif not macos:  # tools/build_macos.sh adds its own Python's and PyInstaller's
         copies |= {**{wit / f: DOCS / "licenses" / f for f in ("OpenSSL 1.1.1f LICENSE.txt", "ncurses 6.1 COPYING.txt", "zlib 1.2.11 LICENSE.txt")},
                    py / "Python LICENSE.txt": python_licence(), py / "PyInstaller COPYING.txt": pyinstaller_licence()}
     lic = stage / "LICENSES"
@@ -170,7 +179,7 @@ def write_docs(stage: Path, release: dict, urls: dict, linux: Path | None = None
         notices.append(f"== {f}\n\n" + "\n".join(lines[:end]) + "\n\n")
     (lic / rr / "File notices.txt").write_text("".join(notices), encoding="utf-8")
     # cygwin1.dll's terms are in the newlib-cygwin tarball inside Cygwin's source package: winsup/'s, and newlib's.
-    if not linux:
+    if not linux and not macos:
         with tarfile.open(WIT_DIR / CYGWIN_SOURCE) as outer:
             inner = next(m for m in outer.getmembers() if m.name.endswith(".tar.bz2"))
             with tarfile.open(fileobj=outer.extractfile(inner), mode="r|bz2") as t:
@@ -194,6 +203,17 @@ wit 3.05a (payload/wit/wit, Wiimm's own Linux build): payload/wit/{src},
   https://sourceware.org/glibc/. For three years from this release, the source of the GNU C Library as linked
   into payload/wit/wit is available on request through this project's GitHub issues.
 """
+    elif macos:
+        wc_text = """WiiCompiled (WiiCompiled-Setup.run, in the app's Contents/Resources/payload/, as all of payload/ is):
+  {url}  commit {commit}
+  Its third-party components and their sources: LICENSES/WiiCompiled/THIRD-PARTY-NOTICES.md. The .run also carries
+  CMake (BSD-3-Clause) and Ninja (Apache-2.0), which build the game on your Mac with Apple's own compiler; the .NET
+  runtime of its setup and translator (MIT, https://github.com/dotnet/runtime); and nodtool (MIT or Apache-2.0,
+  https://github.com/encounter/nod).
+
+wit 3.05a (payload/wit/wit, Wiimm's own Mac build): payload/wit/{src},
+  from https://github.com/Wiimm/wiimms-iso-tools commit {wit}
+"""
     else:
         wc_text = """WiiCompiled (payload/WiiCompiled-Setup.exe):
   {url}  commit {commit}
@@ -209,7 +229,7 @@ Cygwin 3.1.7-1 (payload/wit/cygwin1.dll): payload/wit/{cygwin}, Cygwin's own sou
   builds of OpenSSL 1.1.1f, ncurses 6.1 and zlib 1.2.11, under the permissive licences there.
 """
     wit_commit = WIT_SRC[0].rsplit("/", 1)[1].split(".")[0]
-    (stage / "SOURCE.txt").write_text(f"""SplitScreen8 {release['version']}: where the source of everything in this {"archive" if linux else "zip"} is
+    (stage / "SOURCE.txt").write_text(f"""SplitScreen8 {release['version']}: where the source of everything in this {"archive" if linux else "disk image" if macos else "zip"} is
 
 Each repository below holds the exact commit this release was built from.
 
@@ -250,8 +270,9 @@ def main() -> int:
     ap.add_argument("--version", help="the release's name (default dev-<root commit>)")
     ap.add_argument("--dirty-root", action="store_true", help="allow uncommitted root files (a candidate); marks the version")
     ap.add_argument("--fetch-wit", action="store_true", help="only fetch wit into build/wit/")
-    ap.add_argument("--freeze", type=Path, help="only freeze the setup into this folder (tools/build_linux.sh)")
+    ap.add_argument("--freeze", type=Path, help="only freeze the setup into this folder (tools/build_linux.sh, tools/build_macos.sh)")
     ap.add_argument("--linux", type=Path, help="also the Linux archive, from tools/build_linux.sh's output (build/linux)")
+    ap.add_argument("--macos", type=Path, help="also the Mac kit, for the WiiCompiled-Setup.run in this folder and its .commit (build/macos)")
     args = ap.parse_args()
     if args.fetch_wit:
         fetch_wit()
@@ -294,6 +315,8 @@ def main() -> int:
         if commit != head or (dirty and not args.dirty_root):
             install_8p.fail(f"the Linux setup was frozen at {commit[:9]}{'-' + dirty if dirty else ''}, not {head[:9]}: "
                             "run tools/build_linux.sh --only setup again")
+    if args.macos and (built := (args.macos / "WiiCompiled-Setup.run.commit").read_text(encoding="utf-8").strip()) != git(WC, "rev-parse", "HEAD"):
+        install_8p.fail(f"{args.macos / 'WiiCompiled-Setup.run'} was built from {built[:9]}, not {WC}'s HEAD: run package.yml there again")
     if build_code.load_env().get("EXTRA_CFLAGS"):
         install_8p.fail("EXTRA_CFLAGS is set (.env or the environment); a release builds with none")
     try:
@@ -308,9 +331,12 @@ def main() -> int:
     version += "-dirty" if dirty else ""
     rr_version = (install_8p.RR_SRC / "version.txt").read_text(encoding="utf-8").strip()
     rr_commit = install_8p.code_pul_commit(install_8p.RR_SRC / "Binaries" / "Code.pul")
-    base = git(PULSAR, "merge-base", "HEAD", "upstream/main")
-    if not base.startswith(rr_commit):
-        install_8p.fail(f"Wheel Wizard's Retro Rewind {rr_version} is {rr_commit}, not the fork's base {base[:8]}")
+    if rr_commit != RR_RELEASE:
+        install_8p.fail(f"Wheel Wizard's Retro Rewind {rr_version} is {rr_commit}, not the fork's release {RR_RELEASE}")
+    tag = (PULSAR / "PulsarEngine" / "SplitScreen8" / "Select.cpp").read_text(encoding="utf-8")  # the main menu's version tag
+    for shown in (f"Retro Rewind v{rr_version}", *([f"8P Splitscreen v{args.version.partition('-')[0]}"] if args.version else [])):
+        if not re.search(re.escape(shown) + r'(\\n)?"', tag):
+            install_8p.fail(f"Select.cpp's version tag does not say {shown}")
 
     desc = git(PULSAR, "describe", "--always", "--dirty", "--match", "NOT A TAG")
     stage = OUT / f"mkwii-8p-splitscreen-{version}"
@@ -352,28 +378,62 @@ def main() -> int:
     print(json.dumps(release, indent=2))
     if args.linux:
         linux_archive(args.linux, stage, release, urls)
+    if args.macos:
+        macos_kit(args.macos, stage, release, urls)
     return 0
+
+
+def unix_payload(stage: Path, windows: Path, system: str, wit: tuple[str, str]) -> dict:
+    """A fresh stage's payload/ with the zip's Code.pul and Loader.pul and that system's wit: release.json's files."""
+    shutil.rmtree(stage, ignore_errors=True)
+    (WIT_DIR / system).mkdir(exist_ok=True)
+    with tarfile.open(fetch(*wit)) as t:
+        for name in ("bin/wit", "gpl-2.0.txt"):
+            member = next(m for m in t.getmembers() if m.name.endswith(f"/{name}"))
+            (WIT_DIR / system / Path(name).name).write_bytes(t.extractfile(member).read())
+    for build in BUILDS:
+        shutil.copytree(windows / "payload" / build, stage / "payload" / build)
+    (stage / "payload" / "wit").mkdir()
+    for src in (WIT_DIR / system / "wit", WIT_DIR / system / "gpl-2.0.txt", WIT_DIR / WIT_SOURCE):
+        shutil.copy2(src, stage / "payload" / "wit" / src.name)
+    return {f.relative_to(stage / "payload").as_posix(): install_8p.sha256(f) for f in sorted((stage / "payload").rglob("*")) if f.is_file()}
+
+
+def macos_versions() -> dict:
+    """The Python and PyInstaller tools/build_macos.sh freezes the setup with."""
+    script = (ROOT / "tools" / "build_macos.sh").read_text(encoding="utf-8")
+    return {name.lower(): re.search(rf"^{name}_VERSION=(\S+)$", script, re.M)[1] for name in ("PYTHON", "PYINSTALLER")}
+
+
+def macos_kit(built: Path, windows: Path, release: dict, urls: dict) -> None:
+    """What tools/build_macos.sh needs on a Mac: tree/ to freeze the setup from, payload/ and texts/. Only files git tracks
+    go in, since tools/ also holds the compilers. The .run goes there by itself, held to its hash in release.json."""
+    stage = OUT / f"{windows.name}-macos-kit"
+    files = unix_payload(stage, windows, "macos", WIT_MACOS)
+    files["WiiCompiled-Setup.run"] = install_8p.sha256(built / "WiiCompiled-Setup.run")
+    macos = {**release, "files": files}
+    (stage / "payload" / "release.json").write_text(json.dumps(macos, indent=2) + "\n", encoding="utf-8")
+    (stage / "texts").mkdir()
+    write_docs(stage / "texts", macos, urls, macos=True)
+    for repo, at in ((ROOT, "."), (WUJ5, "external/wuj5")):
+        for name in git(repo, "ls-files", "-z", "--", *(("tools", "LICENSE") if repo == ROOT else ())).split("\0"):
+            if name and "menu_scripts" not in name:
+                dst = stage / "tree" / at / name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(repo / name, dst)
+    archive = OUT / f"{stage.name}.tar.gz"
+    with tarfile.open(archive, "w:gz") as t:
+        t.add(stage, "kit")
+    print(f"[release] {archive}: {archive.stat().st_size >> 20} MB, sha256 {install_8p.sha256(archive)}")
 
 
 def linux_archive(built: Path, windows: Path, release: dict, urls: dict) -> None:
     """The Linux archive beside the zip: the zip's Code.pul and Loader.pul, tools/build_linux.sh's AppImage and setup,
     wit's Linux build. A tar keeps what the zip cannot: the executables' mode bits."""
     stage = OUT / f"{windows.name}-linux-x86_64"
-    shutil.rmtree(stage, ignore_errors=True)
-    with tarfile.open(fetch(*WIT_LINUX)) as t:
-        for name in ("bin/wit", "gpl-2.0.txt"):
-            member = next(m for m in t.getmembers() if m.name.endswith(f"/{name}"))
-            (WIT_DIR / "linux").mkdir(exist_ok=True)
-            (WIT_DIR / "linux" / Path(name).name).write_bytes(t.extractfile(member).read())
-    files = {name: digest for name, digest in release["files"].items() if name.endswith(".pul")}
-    for build in BUILDS:
-        shutil.copytree(windows / "payload" / build, stage / "payload" / build)
+    files = unix_payload(stage, windows, "linux", WIT_LINUX)
     shutil.copy2(built / "WiiCompiled-Setup.AppImage", stage / "payload" / "WiiCompiled-Setup.AppImage")
-    (stage / "payload" / "wit").mkdir()
-    for src, name in ((WIT_DIR / "linux" / "wit", "wit"), (WIT_DIR / "linux" / "gpl-2.0.txt", "gpl-2.0.txt"), (WIT_DIR / WIT_SOURCE, WIT_SOURCE)):
-        shutil.copy2(src, stage / "payload" / "wit" / name)
-    for f in ("WiiCompiled-Setup.AppImage", "wit/wit", "wit/gpl-2.0.txt", f"wit/{WIT_SOURCE}"):
-        files[f] = install_8p.sha256(stage / "payload" / f)
+    files["WiiCompiled-Setup.AppImage"] = install_8p.sha256(stage / "payload" / "WiiCompiled-Setup.AppImage")
     shutil.copytree(built / "setup" / SETUP_NAME, stage / SETUP_NAME)
     linux = {**release, "files": files}
     (stage / "payload" / "release.json").write_text(json.dumps(linux, indent=2) + "\n", encoding="utf-8")

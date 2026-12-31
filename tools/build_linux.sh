@@ -52,7 +52,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 # WiiCompiled's package.yml list (SDL3's build), plus what GitHub's runners carry and this script and PyInstaller use.
-apt-get install -y -qq curl ca-certificates git python3 binutils file unzip xz-utils build-essential make pkg-config \
+apt-get install -y -qq curl ca-certificates git python3 binutils file unzip xz-utils zstd build-essential make pkg-config \
     cmake ninja-build libasound2-dev libpulse-dev libaudio-dev libfribidi-dev libjack-dev libsndio-dev libx11-dev \
     libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
     libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev \

@@ -102,7 +102,11 @@ wait 20
 press 8 a
 wait 300
 wait 60
-press 1 right    # cup page: eleven cups on from Dreamer's (0x87)
+press 1 right    # cup page: thirteen columns on from the copy's saved cup, 0x87, bottom row
+wait 120
+press 1 right
+wait 120
+press 1 right
 wait 120
 press 1 right
 wait 120
@@ -125,6 +129,8 @@ wait 120
 press 1 right
 wait 120
 press 1 left     # off the right arrow onto the cup it shows (GCN Luigi Circuit, Peach Beach, Baby Park, Dry Dry Desert)
+wait 120
+press 1 down     # GCN Peach Beach's cup (0x4e)
 wait 120
 press 1 a
 wait 360         # its course page

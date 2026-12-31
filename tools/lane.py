@@ -222,6 +222,7 @@ def main() -> None:
                     help="lanes at once, on slots 0..N-1 (default 1)")
     ap.add_argument("--first-slot", type=int, default=0, help="the slots start at K, not 0")
     known, rest = ap.parse_known_args()
+    install_8p.to_test_desktop()
     slots = range(known.first_slot, known.first_slot + known.slots)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = (known.out or ROOT / "build" / "lanes" / stamp).resolve()

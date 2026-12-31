@@ -108,11 +108,11 @@ press 6 a
 wait 30
 press 7 a
 wait 30
-press 8 a
-wait 30
-press 1 b        # P1 un-confirms inside the OK animation (the page stays) and confirms again
+press 1 b        # P1 un-confirms and confirms again, before P8's: with Fast Menus on, the page leaves at the last confirm
 wait 30
 press 1 a
+wait 30
+press 8 a
 wait 300
 press 1 a        # kart page
 wait 20

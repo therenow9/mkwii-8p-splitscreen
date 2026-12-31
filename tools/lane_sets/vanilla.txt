@@ -19,6 +19,7 @@ vanilla-menu v-6p-battle --fast --total 400
 vanilla-menu v-6p-battle-random --past-race --fast --total 400
 vanilla-menu v-6p-vs-series --past-race --fast --total 1200
 vanilla-menu v-6p-coin --past-race --fast --total 900
+vanilla-menu v-7p-vs-race --past-race --fast --total 400
 vanilla-menu v-8p-chars --fast --total 400
 vanilla-menu v-8p-kart-spam-gc --wiimotes --past-race --fast --total 900
 vanilla-menu v-8p-vs-race --past-race --fast --total 700

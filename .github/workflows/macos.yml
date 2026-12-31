@@ -1,0 +1,73 @@
+name: macOS disk image
+
+# Builds the .dmg from the kit that release.py --macos packs, and checks it on both kinds of Mac. `release` is a GitHub
+# release of this repository that holds the kit and WiiCompiled-Setup.run in parts (split -b 20m, named .part-aa on).
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release's tag
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.release }}
+    steps:
+      - name: Fetch the kit and WiiCompiled's setup
+        run: |
+          gh release download "$TAG" --pattern '*-macos-kit.tar.gz' --pattern 'WiiCompiled-Setup.run.part-*'
+          [[ $(ls *-macos-kit.tar.gz | wc -l) -eq 1 ]]
+          tar -xzf *-macos-kit.tar.gz
+          cat WiiCompiled-Setup.run.part-* > WiiCompiled-Setup.run
+      - name: Build
+        run: bash kit/tree/tools/build_macos.sh kit WiiCompiled-Setup.run dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: |
+            dist/*.dmg
+            kit/tree/tools/build_macos.sh
+
+  check:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+      - name: Check
+        env:
+          SHOTS: shots
+        run: bash kit/tree/tools/build_macos.sh --check dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.runner }}
+          path: shots
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release }}
+        run: gh release upload "$TAG" dist/*.dmg --clobber
